@@ -149,6 +149,7 @@ class Task {
     getInstruction() { return ""; }
     getState() { return []; }
     getAction() { return []; }
+    getGoal() { return { x: 0, y: 0 }; } // For recording
 }
 
 class ReachTask extends Task {
@@ -171,40 +172,34 @@ class ReachTask extends Task {
         const maxY = groundY - 100;
 
         let attempts = 0;
-        // Total arm length constraint
         const totalLength = this.robot.links.reduce((a, b) => a + b, 0);
 
         do {
             this.goalX = minX + Math.random() * (maxX - minX);
             this.goalY = minY + Math.random() * (maxY - minY);
 
-            // Separation from base to goal
             const dist = Math.hypot(this.goalX - this.robot.baseX, this.goalY - this.robot.baseY);
-
-            // Condition: Distance < Total Length * 0.95 (to be safely reachable)
-            // User said "most of time". We'll enforce it strict or soft.
-            // Let's enforce strict for better UX.
             if (dist < totalLength * 0.95) break;
-
             attempts++;
         } while (attempts < 20);
 
         this.doneTimer = null;
         this.success = false;
+        this.justSucceeded = false; // Flag for recorder
     }
 
     update(mouseX, mouseY, dt) {
-        // Mouse controls Arm Target
+        this.justSucceeded = false;
         this.targetX = mouseX;
         this.targetY = mouseY;
         this.lastAction = this.robot.update(this.targetX, this.targetY);
 
-        // Check if Tip touches Goal
         const tip = this.robot.getTipPosition();
         const dist = Math.hypot(tip.x - this.goalX, tip.y - this.goalY);
 
         if (!this.success && dist < 15) {
             this.success = true;
+            this.justSucceeded = true;
             if (!this.doneTimer) {
                 this.doneTimer = setTimeout(() => {
                     this.reset();
@@ -214,13 +209,11 @@ class ReachTask extends Task {
     }
 
     draw(ctx) {
-        // Draw Goal (Fixed Red Dot)
         ctx.fillStyle = this.success ? '#00ff00' : 'red';
         ctx.beginPath();
         ctx.arc(this.goalX, this.goalY, 10, 0, Math.PI * 2);
         ctx.fill();
 
-        // Draw Mouse Target (Ghost/Guides)
         ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
         ctx.beginPath();
         ctx.arc(this.targetX, this.targetY, 5, 0, Math.PI * 2);
@@ -235,10 +228,12 @@ class ReachTask extends Task {
     getState() {
         return [
             ...this.robot.angles,
-            this.goalX, // State should probably reflect 'Game Goal'
+            this.goalX,
             this.goalY
         ];
     }
+
+    getGoal() { return { x: this.goalX, y: this.goalY }; }
 
     getAction() { return this.lastAction; }
 }
@@ -254,18 +249,39 @@ class PickAndPlaceTask extends Task {
 
     reset() {
         const groundY = canvas.height - 50;
-        const minX = this.robot.baseX + 100;
+        const minX = this.robot.baseX + 50; // Closer minimum to allow reach
         const maxX = canvas.width - 50;
+        const totalLength = this.robot.links.reduce((a, b) => a + b, 0);
+        const reachLimit = totalLength * 0.95;
 
-        this.ballX = minX + Math.random() * (maxX - minX);
-        this.ballY = groundY - 10;
+        let valid = false;
+        let attempts = 0;
 
-        this.bucketX = minX + Math.random() * (maxX - minX - this.bucketWidth);
-        this.bucketY = groundY - this.bucketHeight;
+        while (!valid && attempts < 50) {
+            attempts++;
 
-        if (Math.abs(this.ballX - (this.bucketX + this.bucketWidth / 2)) < 50) {
-            this.reset();
-            return;
+            // Randomize Ball
+            this.ballX = minX + Math.random() * (maxX - minX);
+            this.ballY = groundY - 10;
+
+            // Randomize Bucket
+            this.bucketX = minX + Math.random() * (maxX - minX - this.bucketWidth);
+            this.bucketY = groundY - this.bucketHeight;
+
+            // Check Ball Reachability
+            const distBall = Math.hypot(this.ballX - this.robot.baseX, this.ballY - this.robot.baseY);
+
+            // Check Bucket Reachability (Check center of bucket top)
+            const bucketCenterX = this.bucketX + this.bucketWidth / 2;
+            const bucketTopY = this.bucketY;
+            const distBucket = Math.hypot(bucketCenterX - this.robot.baseX, bucketTopY - this.robot.baseY);
+
+            // Check Separation
+            const separation = Math.abs(this.ballX - bucketCenterX);
+
+            if (distBall < reachLimit && distBucket < reachLimit && separation > 50) {
+                valid = true;
+            }
         }
 
         this.state = 'REACHING_BALL';
@@ -274,11 +290,16 @@ class PickAndPlaceTask extends Task {
         this.currentTy = this.ballY;
         this.doneTimer = null;
 
-        this.timeLeft = 15.0; // Seconds
+        this.timeLeft = 15.0;
         this.failed = false;
+        this.justFailed = false;
+        this.justSucceeded = false;
     }
 
     update(mouseX, mouseY, dt) {
+        this.justFailed = false;
+        this.justSucceeded = false;
+
         if (this.failed) {
             if (!this.doneTimer) {
                 this.doneTimer = setTimeout(() => {
@@ -293,12 +314,12 @@ class PickAndPlaceTask extends Task {
             if (this.timeLeft <= 0) {
                 this.timeLeft = 0;
                 this.failed = true;
+                this.justFailed = true;
                 this.state = 'FAILED';
                 this.holding = false;
             }
         }
 
-        // Mouse controls Arm Target
         this.currentTx = mouseX;
         this.currentTy = mouseY;
 
@@ -320,6 +341,7 @@ class PickAndPlaceTask extends Task {
                 tip.y > this.bucketY && tip.y < this.bucketY + this.bucketHeight) {
                 this.holding = false;
                 this.state = 'DONE';
+                this.justSucceeded = true;
                 this.ballX = this.bucketX + this.bucketWidth / 2;
                 this.ballY = this.bucketY + this.bucketHeight - 10;
 
@@ -348,9 +370,8 @@ class PickAndPlaceTask extends Task {
         ctx.arc(this.currentTx, this.currentTy, 5, 0, Math.PI * 2);
         ctx.fill();
 
-        // Draw Timer
-        ctx.fillStyle = this.timeLeft <= 5.0 ? '#ff3333' : '#ffff00'; // Red if low, else Yellow
-        ctx.font = 'bold 30px monospace'; // Bigger
+        ctx.fillStyle = this.timeLeft <= 5.0 ? '#ff3333' : '#ffff00';
+        ctx.font = 'bold 30px monospace';
         ctx.textAlign = 'right';
         ctx.fillText(`Time: ${this.timeLeft.toFixed(1)}s`, canvas.width - 20, 50);
         ctx.textAlign = 'left';
@@ -371,15 +392,98 @@ class PickAndPlaceTask extends Task {
             tx = this.bucketX + this.bucketWidth / 2;
             ty = this.bucketY;
         }
+        return [...this.robot.angles, tx, ty];
+    }
 
-        return [
-            ...this.robot.angles,
-            tx,
-            ty
-        ];
+    getGoal() {
+        let tx = this.ballX;
+        let ty = this.ballY;
+        // Goal logic is bit dynamic here, but for recording let's return current objective
+        if (this.holding) {
+            tx = this.bucketX + this.bucketWidth / 2;
+            ty = this.bucketY;
+        }
+        return { x: tx, y: ty };
     }
 
     getAction() { return this.lastAction; }
+}
+
+// --- Data Recorder ---
+
+class DataRecorder {
+    constructor() {
+        this.data = [];
+        this.startTime = Date.now();
+    }
+
+    record(task, robot, commandX, commandY) {
+        const now = Date.now();
+        const goal = task.getGoal();
+        const action = task.getAction(); // [d1, d2, (d3)]
+
+        // CSV row object
+        const row = {
+            timestamp: now - this.startTime,
+            taskType: task instanceof ReachTask ? "Reach" : "PickPlace",
+            instruction: task.getInstruction(),
+            q1: robot.angles[0] || 0,
+            q2: robot.angles[1] || 0,
+            q3: robot.angles[2] || 0,
+            commandX: commandX.toFixed(2),
+            commandY: commandY.toFixed(2),
+            goalX: goal.x.toFixed(2),
+            goalY: goal.y.toFixed(2),
+            dq1: (action[0] || 0).toFixed(4),
+            dq2: (action[1] || 0).toFixed(4),
+            dq3: (action[2] || 0).toFixed(4),
+            success: task.success || task.justSucceeded ? 1 : 0,
+            failed: task.failed || task.justFailed ? 1 : 0
+        };
+
+        this.data.push(row);
+    }
+
+    downloadCSV() {
+        if (this.data.length === 0) {
+            alert("No data to download!");
+            return;
+        }
+
+        const headers = [
+            "timestamp", "taskType", "instruction",
+            "q1", "q2", "q3",
+            "commandX", "commandY", "goalX", "goalY",
+            "dq1", "dq2", "dq3",
+            "success", "failed"
+        ];
+
+        let csvContent = "data:text/csv;charset=utf-8," + headers.join(",") + "\n";
+
+        this.data.forEach(row => {
+            const values = headers.map(header => {
+                let val = row[header];
+                if (typeof val === 'string' && val.includes(',')) {
+                    val = `"${val}"`; // Escape commas in strings
+                }
+                return val;
+            });
+            csvContent += values.join(",") + "\n";
+        });
+
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "robotic_arm_data.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    reset() {
+        this.data = [];
+        this.startTime = Date.now();
+    }
 }
 
 
@@ -391,6 +495,7 @@ const uiInstruction = document.getElementById('instruction-val');
 const uiState = document.getElementById('state-val');
 const uiAction = document.getElementById('action-val');
 const armTypeRadios = document.getElementsByName('armType');
+const btnDownload = document.getElementById('btn-download');
 
 function resize() {
     canvas.width = window.innerWidth;
@@ -417,6 +522,7 @@ const tasks = [
     new PickAndPlaceTask(robot)
 ];
 let currentTask = tasks[0];
+const recorder = new DataRecorder();
 
 let mouseX = canvas.width / 2 + 100;
 let mouseY = canvas.height / 2;
@@ -430,8 +536,6 @@ function switchArm(type) {
     currentArmType = type;
     robot = createRobot(currentArmType);
     updateTask();
-
-    // Sync UI
     for (let r of armTypeRadios) {
         if (parseInt(r.value) === type) r.checked = true;
     }
@@ -446,7 +550,6 @@ window.addEventListener('keydown', (e) => {
         updateTask();
         tasks[1].reset();
     } else if (e.key === '3') {
-        // Toggle
         let newType = (currentArmType === 2) ? 3 : 2;
         switchArm(newType);
     } else if (e.key.toLowerCase() === 'r') {
@@ -454,9 +557,14 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
+btnDownload.addEventListener('click', () => {
+    recorder.downloadCSV();
+});
+
 function updateTask() {
     currentTask = tasks[currentTaskIdx];
     currentTask.robot = robot;
+    // recorder.reset(); // Optional: reset on task switch? User didn't specify. Keeping data is safer.
 }
 
 armTypeRadios.forEach(radio => {
@@ -480,8 +588,11 @@ function loop(currentTime) {
     ctx.fillRect(0, groundY, canvas.width, 50);
 
     currentTask.update(mouseX, mouseY, dt);
-    currentTask.draw(ctx);
 
+    // RECORD DATA
+    recorder.record(currentTask, robot, mouseX, mouseY);
+
+    currentTask.draw(ctx);
     robot.draw(ctx);
 
     uiInstruction.textContent = currentTask.getInstruction();
