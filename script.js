@@ -5,21 +5,31 @@ class RobotArm {
         this.links = linkLengths; // Array of lengths
         this.angles = new Array(linkLengths.length).fill(0);
 
+        // Explicit Joint Limits
+        // Link 1 (Base): +/- 90 degrees relative to Up (-90). Total range -180 to 0.
+        // Link 2 (Elbow): 0 to +150 degrees
+        this.limits = [];
+        const toRad = Math.PI / 180;
+
         if (this.links.length === 3) {
             this.angles = [-Math.PI / 2, 0.1, 0.1];
+            this.limits = [
+                { min: -Math.PI, max: 0 },                  // Base
+                { min: 0, max: 150 * toRad },               // Joint 1
+                { min: 0, max: 150 * toRad }                // Joint 2
+            ];
         } else {
             this.angles = [-Math.PI / 2, 0.1];
+            this.limits = [
+                { min: -Math.PI, max: 0 },                  // Base
+                { min: 0, max: 150 * toRad }                // Joint 1
+            ];
         }
     }
 
-    getLimits(index) {
-        if (index === 0) return { min: -Math.PI, max: 0 };
-        return { min: -2.6, max: 2.6 };
-    }
-
     solveIK(targetX, targetY) {
-        const errorThreshold = 0.1;
         const maxIterations = 10;
+        const maxAngularSpeed = 5 * (Math.PI / 180); // ~5 degrees per frame (300 deg/s)
 
         let totalLength = this.links.reduce((a, b) => a + b, 0);
         let distToBase = Math.hypot(targetX - this.baseX, targetY - this.baseY);
@@ -61,14 +71,24 @@ class RobotArm {
                 let angTarget = Math.atan2(vTargetY, vTargetX);
                 let diff = angTarget - angEnd;
 
+                // Normalize diff
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+
+                // Clamp velocity (prevent flipping)
+                if (diff > maxAngularSpeed) diff = maxAngularSpeed;
+                if (diff < -maxAngularSpeed) diff = -maxAngularSpeed;
+
                 tempAngles[i] += diff;
 
+                // Keep angles normalized for limit checking
                 while (tempAngles[i] > Math.PI) tempAngles[i] -= Math.PI * 2;
                 while (tempAngles[i] < -Math.PI) tempAngles[i] += Math.PI * 2;
 
-                const limits = this.getLimits(i);
-                if (tempAngles[i] < limits.min) tempAngles[i] = limits.min;
-                if (tempAngles[i] > limits.max) tempAngles[i] = limits.max;
+                // Enforce Joint Limits
+                const limit = this.limits[i];
+                if (tempAngles[i] < limit.min) tempAngles[i] = limit.min;
+                if (tempAngles[i] > limit.max) tempAngles[i] = limit.max;
             }
         }
 
@@ -138,6 +158,22 @@ class RobotArm {
     }
 }
 
+// --- Helpers ---
+function drawTimer(ctx, timeLeft) {
+    // Upper right corner
+    const x = canvas.width - 20;
+    const y = 50;
+
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 30px monospace';
+
+    // Color logic: Yellow normally, Red if < 5s
+    ctx.fillStyle = timeLeft <= 5.0 ? '#ff3333' : '#ffff00';
+
+    ctx.fillText(`Time: ${timeLeft.toFixed(1)}s`, x, y);
+    ctx.textAlign = 'left'; // Reset
+}
+
 // --- Task System ---
 
 class Task {
@@ -149,22 +185,21 @@ class Task {
     getInstruction() { return ""; }
     getState() { return []; }
     getAction() { return []; }
-    getGoal() { return { x: 0, y: 0 }; } // For recording
+    getGoal() { return { x: 0, y: 0 }; }
 }
 
 class ReachTask extends Task {
     constructor(robot) {
         super(robot);
-        this.targetX = 0; // Mouse Target
+        this.targetX = 0;
         this.targetY = 0;
-        this.goalX = 0;   // Fixed Goal
+        this.goalX = 0;
         this.goalY = 0;
         this.reset();
         this.lastAction = [];
     }
 
     reset() {
-        // Randomize goal
         const groundY = canvas.height - 50;
         const minX = 100;
         const maxX = canvas.width - 100;
@@ -177,7 +212,6 @@ class ReachTask extends Task {
         do {
             this.goalX = minX + Math.random() * (maxX - minX);
             this.goalY = minY + Math.random() * (maxY - minY);
-
             const dist = Math.hypot(this.goalX - this.robot.baseX, this.goalY - this.robot.baseY);
             if (dist < totalLength * 0.95) break;
             attempts++;
@@ -185,11 +219,37 @@ class ReachTask extends Task {
 
         this.doneTimer = null;
         this.success = false;
-        this.justSucceeded = false; // Flag for recorder
+        this.justSucceeded = false;
+
+        // Add Timer
+        this.timeLeft = 15.0;
+        this.failed = false;
+        this.justFailed = false;
     }
 
     update(mouseX, mouseY, dt) {
         this.justSucceeded = false;
+        this.justFailed = false;
+
+        // Timer Logic
+        if (!this.success && !this.failed) {
+            this.timeLeft -= dt;
+            if (this.timeLeft <= 0) {
+                this.timeLeft = 0;
+                this.failed = true;
+                this.justFailed = true;
+                if (!this.doneTimer) {
+                    this.doneTimer = setTimeout(() => {
+                        recorder.downloadCSV();
+                        recorder.reset();
+                        this.reset();
+                    }, 2000);
+                }
+            }
+        }
+
+        if (this.failed) return; // Wait for reset
+
         this.targetX = mouseX;
         this.targetY = mouseY;
         this.lastAction = this.robot.update(this.targetX, this.targetY);
@@ -202,6 +262,8 @@ class ReachTask extends Task {
             this.justSucceeded = true;
             if (!this.doneTimer) {
                 this.doneTimer = setTimeout(() => {
+                    recorder.downloadCSV();
+                    recorder.reset();
                     this.reset();
                 }, 1000);
             }
@@ -218,11 +280,14 @@ class ReachTask extends Task {
         ctx.beginPath();
         ctx.arc(this.targetX, this.targetY, 5, 0, Math.PI * 2);
         ctx.fill();
+
+        drawTimer(ctx, this.timeLeft);
     }
 
     getInstruction() {
+        if (this.failed) return "TIMEOUT! Resetting...";
         if (this.success) return "Great! Moving goal...";
-        return "Use mouse to move arm tip to the Red Dot";
+        return "Move arm tip to the Red Dot";
     }
 
     getState() {
@@ -249,7 +314,7 @@ class PickAndPlaceTask extends Task {
 
     reset() {
         const groundY = canvas.height - 50;
-        const minX = this.robot.baseX + 50; // Closer minimum to allow reach
+        const minX = this.robot.baseX + 50;
         const maxX = canvas.width - 50;
         const totalLength = this.robot.links.reduce((a, b) => a + b, 0);
         const reachLimit = totalLength * 0.95;
@@ -259,24 +324,14 @@ class PickAndPlaceTask extends Task {
 
         while (!valid && attempts < 50) {
             attempts++;
-
-            // Randomize Ball
             this.ballX = minX + Math.random() * (maxX - minX);
             this.ballY = groundY - 10;
-
-            // Randomize Bucket
             this.bucketX = minX + Math.random() * (maxX - minX - this.bucketWidth);
             this.bucketY = groundY - this.bucketHeight;
 
-            // Check Ball Reachability
             const distBall = Math.hypot(this.ballX - this.robot.baseX, this.ballY - this.robot.baseY);
-
-            // Check Bucket Reachability (Check center of bucket top)
             const bucketCenterX = this.bucketX + this.bucketWidth / 2;
-            const bucketTopY = this.bucketY;
-            const distBucket = Math.hypot(bucketCenterX - this.robot.baseX, bucketTopY - this.robot.baseY);
-
-            // Check Separation
+            const distBucket = Math.hypot(bucketCenterX - this.robot.baseX, this.bucketY - this.robot.baseY);
             const separation = Math.abs(this.ballX - bucketCenterX);
 
             if (distBall < reachLimit && distBucket < reachLimit && separation > 50) {
@@ -303,6 +358,8 @@ class PickAndPlaceTask extends Task {
         if (this.failed) {
             if (!this.doneTimer) {
                 this.doneTimer = setTimeout(() => {
+                    recorder.downloadCSV();
+                    recorder.reset();
                     this.reset();
                 }, 2000);
             }
@@ -347,6 +404,8 @@ class PickAndPlaceTask extends Task {
 
                 if (!this.doneTimer) {
                     this.doneTimer = setTimeout(() => {
+                        recorder.downloadCSV();
+                        recorder.reset();
                         this.reset();
                     }, 1500);
                 }
@@ -370,11 +429,7 @@ class PickAndPlaceTask extends Task {
         ctx.arc(this.currentTx, this.currentTy, 5, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = this.timeLeft <= 5.0 ? '#ff3333' : '#ffff00';
-        ctx.font = 'bold 30px monospace';
-        ctx.textAlign = 'right';
-        ctx.fillText(`Time: ${this.timeLeft.toFixed(1)}s`, canvas.width - 20, 50);
-        ctx.textAlign = 'left';
+        drawTimer(ctx, this.timeLeft);
     }
 
     getInstruction() {
@@ -398,7 +453,6 @@ class PickAndPlaceTask extends Task {
     getGoal() {
         let tx = this.ballX;
         let ty = this.ballY;
-        // Goal logic is bit dynamic here, but for recording let's return current objective
         if (this.holding) {
             tx = this.bucketX + this.bucketWidth / 2;
             ty = this.bucketY;
@@ -420,9 +474,8 @@ class DataRecorder {
     record(task, robot, commandX, commandY) {
         const now = Date.now();
         const goal = task.getGoal();
-        const action = task.getAction(); // [d1, d2, (d3)]
+        const action = task.getAction();
 
-        // CSV row object
         const row = {
             timestamp: now - this.startTime,
             taskType: task instanceof ReachTask ? "Reach" : "PickPlace",
@@ -444,9 +497,9 @@ class DataRecorder {
         this.data.push(row);
     }
 
-    downloadCSV() {
+    saveData() {
         if (this.data.length === 0) {
-            alert("No data to download!");
+            console.warn("No data to save!");
             return;
         }
 
@@ -458,26 +511,58 @@ class DataRecorder {
             "success", "failed"
         ];
 
-        let csvContent = "data:text/csv;charset=utf-8," + headers.join(",") + "\n";
+        let csvContent = headers.join(",") + "\n";
 
         this.data.forEach(row => {
             const values = headers.map(header => {
                 let val = row[header];
                 if (typeof val === 'string' && val.includes(',')) {
-                    val = `"${val}"`; // Escape commas in strings
+                    val = `"${val}"`;
                 }
                 return val;
             });
             csvContent += values.join(",") + "\n";
         });
 
-        const encodedUri = encodeURI(csvContent);
+        const filename = `robotic_arm_data_${Date.now()}.csv`;
+
+        // Attempt to save to local server
+        fetch('http://localhost:8000/save', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                filename: filename,
+                content: csvContent
+            })
+        })
+            .then(response => {
+                if (response.ok) {
+                    console.log("Data saved to server successfully.");
+                } else {
+                    console.warn("Server save failed, falling back to download.");
+                    this.triggerDownload(csvContent, filename);
+                }
+            })
+            .catch(error => {
+                console.warn("Server unreachable, falling back to download.", error);
+                this.triggerDownload(csvContent, filename);
+            });
+    }
+
+    triggerDownload(csvContent, filename) {
+        const encodedUri = encodeURI("data:text/csv;charset=utf-8," + csvContent);
         const link = document.createElement("a");
         link.setAttribute("href", encodedUri);
-        link.setAttribute("download", "robotic_arm_data.csv");
+        link.setAttribute("download", filename);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+    }
+
+    downloadCSV() {
+        this.saveData();
     }
 
     reset() {
@@ -494,7 +579,7 @@ const ctx = canvas.getContext('2d');
 const uiInstruction = document.getElementById('instruction-val');
 const uiState = document.getElementById('state-val');
 const uiAction = document.getElementById('action-val');
-const armTypeRadios = document.getElementsByName('armType');
+// const armTypeRadios = document.getElementsByName('armType'); // Removed
 const btnDownload = document.getElementById('btn-download');
 
 function resize() {
@@ -504,17 +589,13 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-function createRobot(type) {
+function createRobot() {
     const groundY = canvas.height - 50;
-    if (type === 3) {
-        return new RobotArm(canvas.width / 2, groundY, [100, 100, 100]);
-    } else {
-        return new RobotArm(canvas.width / 2, groundY, [150, 150]);
-    }
+    // Fixed to 3-Link Arm
+    return new RobotArm(canvas.width / 2, groundY, [100, 100, 100]);
 }
 
-let currentArmType = 2;
-let robot = createRobot(currentArmType);
+let robot = createRobot();
 
 let currentTaskIdx = 0;
 const tasks = [
@@ -532,14 +613,7 @@ window.addEventListener('mousemove', (e) => {
     mouseY = e.clientY;
 });
 
-function switchArm(type) {
-    currentArmType = type;
-    robot = createRobot(currentArmType);
-    updateTask();
-    for (let r of armTypeRadios) {
-        if (parseInt(r.value) === type) r.checked = true;
-    }
-}
+// function switchArm(type) { ... } // Removed
 
 window.addEventListener('keydown', (e) => {
     if (e.key === '1') {
@@ -549,9 +623,6 @@ window.addEventListener('keydown', (e) => {
         currentTaskIdx = 1;
         updateTask();
         tasks[1].reset();
-    } else if (e.key === '3') {
-        let newType = (currentArmType === 2) ? 3 : 2;
-        switchArm(newType);
     } else if (e.key.toLowerCase() === 'r') {
         if (currentTask.reset) currentTask.reset();
     }
@@ -564,15 +635,9 @@ btnDownload.addEventListener('click', () => {
 function updateTask() {
     currentTask = tasks[currentTaskIdx];
     currentTask.robot = robot;
-    // recorder.reset(); // Optional: reset on task switch? User didn't specify. Keeping data is safer.
 }
 
-armTypeRadios.forEach(radio => {
-    radio.addEventListener('change', (e) => {
-        const type = parseInt(e.target.value);
-        if (type !== currentArmType) switchArm(type);
-    });
-});
+// armTypeRadios.forEach(...) // Removed
 
 let lastTime = performance.now();
 
@@ -589,7 +654,6 @@ function loop(currentTime) {
 
     currentTask.update(mouseX, mouseY, dt);
 
-    // RECORD DATA
     recorder.record(currentTask, robot, mouseX, mouseY);
 
     currentTask.draw(ctx);
