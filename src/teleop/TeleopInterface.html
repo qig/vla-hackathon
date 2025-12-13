@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VLA Teleop Interface - 2D Robot Arm Controller</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    
+    <!-- MediaPipe Dependencies -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    
+    <!-- Styles -->
+    <link rel="stylesheet" href="TeleopInterface.css">
+</head>
+<body>
+    <div class="teleop">
+        <div class="teleop__container">
+            
+            <!-- Loading State -->
+            <div class="teleop__loading" id="loading">
+                <div class="teleop__loading-spinner"></div>
+                <span>Initializing Hand Tracking...</span>
+            </div>
+            
+            <!-- Main Canvas -->
+            <canvas class="teleop__canvas" id="output_canvas"></canvas>
+            <video class="teleop__video" id="input_video"></video>
+            
+            <!-- UI Panel -->
+            <div class="teleop__panel">
+                <h1 class="teleop__panel-title">VLA Teleop</h1>
+                <p class="teleop__panel-subtitle">2D Robot Arm Controller</p>
+                
+                <!-- Status Badges -->
+                <div class="teleop__status-row">
+                    <span class="teleop__status teleop__status--inactive" id="tracking-status">No Hand</span>
+                    <span class="teleop__status teleop__status--inactive" id="recording-status">Not Recording</span>
+                </div>
+                
+                <!-- Data Display -->
+                <div class="teleop__data-display">
+                    <div class="teleop__data-row">
+                        <span class="teleop__data-label">Joint 1 (θ₁)</span>
+                        <span class="teleop__data-value" id="joint1-display">0.0°</span>
+                    </div>
+                    <div class="teleop__data-row">
+                        <span class="teleop__data-label">Joint 2 (θ₂)</span>
+                        <span class="teleop__data-value" id="joint2-display">0.0°</span>
+                    </div>
+                    <div class="teleop__data-row">
+                        <span class="teleop__data-label">Target X</span>
+                        <span class="teleop__data-value" id="target-x-display">0.500</span>
+                    </div>
+                    <div class="teleop__data-row">
+                        <span class="teleop__data-label">Target Y</span>
+                        <span class="teleop__data-value" id="target-y-display">0.500</span>
+                    </div>
+                </div>
+                
+                <!-- Instruction Input -->
+                <div class="teleop__instruction">
+                    <label class="teleop__instruction-label" for="instruction-input">Current Instruction</label>
+                    <input 
+                        type="text" 
+                        class="teleop__instruction-input" 
+                        id="instruction-input"
+                        placeholder="e.g., move to top-left corner"
+                        value="idle"
+                    >
+                </div>
+            </div>
+            
+            <!-- Log Counter -->
+            <div class="teleop__log-counter">
+                Logged Frames: <span class="teleop__log-counter-value" id="log-count">0</span>
+            </div>
+            
+            <!-- Controls -->
+            <div class="teleop__controls">
+                <button class="teleop__button teleop__button--primary" id="start-btn">
+                    Start Tracking
+                </button>
+                <button class="teleop__button teleop__button--primary" id="record-btn" disabled>
+                    Start Recording
+                </button>
+                <button class="teleop__button teleop__button--secondary" id="export-btn" disabled>
+                    Export Data
+                </button>
+            </div>
+            
+        </div>
+    </div>
+    
+    <!-- Main Script -->
+    <script src="TeleopInterface.js"></script>
+</body>
+</html>
