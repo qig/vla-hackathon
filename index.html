@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2-Link Robotic Arm IK</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div id="ui-container">
+        <div class="data-row">
+            <span class="label">Instruction:</span>
+            <span id="instruction-val" class="value">Move to red dot</span>
+        </div>
+        <div class="data-row">
+            <span class="label">State:</span>
+            <span id="state-val" class="value">[0.00, 0.00, 0.00, 0.00]</span>
+        </div>
+        <div class="data-row">
+            <span class="label">Action:</span>
+            <span id="action-val" class="value">[0.00, 0.00]</span>
+        </div>
+    </div>
+    <div id="controls">
+        Press '1' for Reach Task | Press '2' for Pick & Place Task <br>
+        Press '3' to Toggle Arm Type (2-Link / 3-Link) <br>
+        <label><input type="radio" name="armType" value="2" checked> 2-Link</label>
+        <label><input type="radio" name="armType" value="3"> 3-Link</label>
+    </div>
+    <canvas id="sim-canvas"></canvas>
+    <script src="script.js"></script>
+</body>
+
+</html>

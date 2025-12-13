@@ -1,0 +1,52 @@
+body {
+    margin: 0;
+    overflow: hidden;
+    background-color: #1e1e1e;
+    /* Dark theme */
+    color: #eeeeee;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+#ui-container {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    background: rgba(0, 0, 0, 0.7);
+    padding: 15px;
+    border-radius: 8px;
+    pointer-events: none;
+    /* Let clicks pass through to canvas if needed */
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+}
+
+.data-row {
+    margin-bottom: 8px;
+    font-family: 'Courier New', Courier, monospace;
+}
+
+.label {
+    font-weight: bold;
+    color: #aaa;
+    margin-right: 10px;
+}
+
+.value {
+    color: #4caf50;
+    /* Green for data */
+}
+
+#controls {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    color: #888;
+    font-size: 14px;
+    background: rgba(0, 0, 0, 0.7);
+    padding: 10px;
+    border-radius: 8px;
+    /* pointer-events: none; REMOVE this so we can click radio buttons */
+}
+
+#sim-canvas {
+    display: block;
+}
