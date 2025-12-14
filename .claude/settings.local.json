@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3:*)",
+      "Bash(timeout 5 python3:*)",
+      "Bash(node --check:*)"
+    ]
+  }
+}

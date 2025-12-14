@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VLA Policy Simulation</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div id="ui-container">
+        <div class="data-row">
+            <span class="label">Mode:</span>
+            <span id="mode-val" class="value">VLA Policy Simulation</span>
+        </div>
+        <div class="data-row">
+            <span class="label">Status:</span>
+            <span id="status-val" class="value">Initializing...</span>
+        </div>
+        <div class="data-row">
+            <span class="label">State:</span>
+            <span id="state-val" class="value">[0.00, 0.00, 0.00, 0.00, 0.00]</span>
+        </div>
+        <div class="data-row">
+            <span class="label">Action:</span>
+            <span id="action-val" class="value">[0.00, 0.00, 0.00]</span>
+        </div>
+        <div class="data-row">
+            <span class="label">Distance:</span>
+            <span id="distance-val" class="value">0.00 px</span>
+        </div>
+        <div class="data-row">
+            <span class="label">Steps:</span>
+            <span id="steps-val" class="value">0 / 300</span>
+        </div>
+        <div class="data-row">
+            <span class="label">Data:</span>
+            <span id="data-val" class="value">0 files</span>
+        </div>
+        <div class="data-row" id="training-row" style="display: none;">
+            <span class="label">Training:</span>
+            <span id="training-val" class="value">Idle</span>
+        </div>
+    </div>
+    <div id="controls">
+        <div id="arm-controls">
+            <div id="mode-switcher">
+                <a href="index.html" class="mode-link">← Data Collection</a>
+                <span class="mode-label active">VLA Simulation</span>
+            </div>
+            <button id="btn-start">Start Simulation</button>
+            <button id="btn-reset">Reset</button>
+            <button id="btn-random-goal">Random Goal</button>
+            <button id="btn-retrain" class="retrain-btn">Retrain Model</button>
+        </div>
+        <div id="task-info">
+            <span id="instruction-val">Click "Start Simulation" or press Space to begin</span>
+        </div>
+    </div>
+    <canvas id="sim-canvas"></canvas>
+    <script src="simulate.js"></script>
+</body>
+
+</html>

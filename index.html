@@ -25,6 +25,10 @@
     </div>
     <div id="controls">
         <div id="arm-controls">
+            <div id="mode-switcher">
+                <span class="mode-label active">Data Collection</span>
+                <a href="simulate.html" class="mode-link">VLA Simulation →</a>
+            </div>
             <!-- Arm Type Fixed to 3-Link -->
             <button id="btn-download">Download CSV</button>
         </div>
@@ -33,6 +37,7 @@
         </div>
     </div>
     <canvas id="sim-canvas"></canvas>
+    <script src="config.js"></script>
     <script src="script.js"></script>
 </body>
 

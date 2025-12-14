@@ -1,0 +1,2 @@
+timestamp,taskType,instruction,q1,q2,q3,commandX,commandY,goalX,goalY,dq1,dq2,dq3,final_status
+1007,Reach,Move arm tip to the Red Dot,-2.4079332388065597,0.9726646259971649,0.9726646259971649,777.00,653.00,776.00,652.56,-0.8371,0.8727,0.8727,success
